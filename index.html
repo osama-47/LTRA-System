@@ -1,0 +1,1541 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>نظام متابعة المهام وحركة المستندات</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+
+    <!-- Firebase SDKs (Compat version for easier migration) -->
+    <script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-database-compat.js"></script>
+    
+    <style>
+        /* --- إعدادات أساسية وتنسيق عام --- */
+        :root {
+            --primary-color: #0d47a1; /* أزرق داكن */
+            --secondary-color: #1565c0; /* أزرق أفتح */
+            --accent-color: #ffab40; /* برتقالي */
+            --light-gray: #f5f5f5;
+            --medium-gray: #e0e0e0;
+            --dark-gray: #424242;
+            --success-color: #2e7d32;
+            --error-color: #c62828;
+            --pending-color: #fff3e0;
+            --pending-border: #ffb74d;
+            --overdue-color: #ffebee;
+            --overdue-border: #e57373;
+            --completed-color: #e3f2fd;
+            --completed-border: #64b5f6;
+            --white-color: #ffffff;
+            --font-family: 'Cairo', sans-serif;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: var(--font-family);
+            background-color: var(--light-gray);
+            color: var(--dark-gray);
+            font-size: 16px;
+            line-height: 1.6;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        /* --- صفحة تسجيل الدخول --- */
+        #login-page {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: linear-gradient(135deg, var(--primary-color) 0%, var(--secondary-color) 100%);
+        }
+
+        .login-box {
+            background: var(--white-color);
+            padding: 40px;
+            border-radius: 12px;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+            width: 100%;
+            max-width: 400px;
+            text-align: center;
+        }
+
+        .login-box h1 {
+            margin-bottom: 20px;
+            color: var(--primary-color);
+        }
+        
+        #login-error {
+            color: var(--error-color);
+            margin-bottom: 15px;
+            font-weight: 600;
+        }
+
+        /* --- تنسيق التطبيق الرئيسي --- */
+        #main-app-header {
+            background-color: var(--primary-color);
+            color: var(--white-color);
+            padding: 15px 30px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+
+        #main-app-header h1 {
+            font-size: 1.5rem;
+        }
+
+        .header-info {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+        }
+
+        #logout-btn {
+            background: var(--error-color);
+        }
+
+        /* شريط التنقل الجديد */
+        #main-nav {
+            display: flex;
+            justify-content: center;
+            background-color: var(--secondary-color);
+            padding: 0 10px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            flex-wrap: wrap; /* للسماح بالالتفاف على الشاشات الصغيرة */
+        }
+
+        #main-nav button.nav-btn {
+            background: none;
+            border: none;
+            color: rgba(255, 255, 255, 0.8);
+            padding: 15px 25px;
+            cursor: pointer;
+            font-family: var(--font-family);
+            font-size: 1.1rem;
+            font-weight: 600;
+            transition: background-color 0.3s, color 0.3s;
+            border-bottom: 4px solid transparent;
+        }
+
+        #main-nav button.nav-btn:hover {
+            background-color: rgba(0,0,0,0.1);
+            color: var(--white-color);
+        }
+
+        #main-nav button.nav-btn.active {
+            color: var(--white-color);
+            background-color: var(--primary-color);
+            border-bottom-color: var(--accent-color);
+        }
+
+
+        #page-container {
+            flex-grow: 1;
+            padding: 25px;
+        }
+        
+        .page-content {
+            animation: fadeIn 0.5s ease-in-out;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* --- مكونات عامة (أزرار، حقول، جداول) --- */
+        .card {
+            background-color: var(--white-color);
+            border-radius: 8px;
+            padding: 25px;
+            margin-bottom: 25px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+        }
+
+        .card-header {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: var(--primary-color);
+            margin-bottom: 20px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid var(--light-gray);
+        }
+        
+        .form-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+            gap: 20px;
+        }
+
+        .form-group {
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .cascading-dropdown-group {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .form-group label {
+            margin-bottom: 8px;
+            font-weight: 600;
+            font-size: 0.95rem;
+        }
+
+        input[type="text"],
+        input[type="password"],
+        input[type="number"],
+        input[type="date"],
+        input[type="file"],
+        select,
+        textarea {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid var(--medium-gray);
+            border-radius: 6px;
+            font-family: var(--font-family);
+            font-size: 1rem;
+            transition: border-color 0.3s, box-shadow 0.3s;
+        }
+        input[type="file"] {
+            padding: 8px;
+        }
+
+        input:focus,
+        select:focus,
+        textarea:focus {
+            outline: none;
+            border-color: var(--primary-color);
+            box-shadow: 0 0 0 3px rgba(13, 71, 161, 0.1);
+        }
+        
+        textarea {
+            resize: vertical;
+            min-height: 100px;
+        }
+
+        .btn {
+            padding: 12px 25px;
+            font-family: var(--font-family);
+            font-size: 1rem;
+            font-weight: 600;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: background-color 0.3s, transform 0.2s;
+            text-align: center;
+        }
+        
+        .btn:hover {
+            transform: translateY(-2px);
+        }
+
+        .btn-primary { background-color: var(--primary-color); color: var(--white-color); }
+        .btn-primary:hover { background-color: var(--secondary-color); }
+        .btn-secondary { background-color: var(--dark-gray); color: var(--white-color); }
+        .btn-success { background-color: var(--success-color); color: var(--white-color); }
+        .btn-danger { background-color: var(--error-color); color: var(--white-color); }
+        .btn-warning { background-color: var(--accent-color); color: var(--dark-gray); }
+
+        .actions-group {
+            margin-top: 25px;
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        /* --- نظام الألسنة (Tabs) --- */
+        .tab-container {
+            display: flex;
+            border-bottom: 2px solid var(--medium-gray);
+            margin-bottom: 25px;
+            flex-wrap: wrap;
+        }
+
+        .tab-btn {
+            padding: 10px 20px;
+            cursor: pointer;
+            background-color: transparent;
+            border: none;
+            font-size: 1.1rem;
+            font-weight: 600;
+            color: var(--dark-gray);
+            position: relative;
+            transition: color 0.3s;
+            border-bottom: 3px solid transparent;
+            margin-bottom: -2px;
+        }
+        
+        .tab-btn.active {
+            color: var(--primary-color);
+            border-bottom-color: var(--primary-color);
+        }
+
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        
+        /* --- الجداول --- */
+        .table-responsive { overflow-x: auto; width: 100%; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { padding: 12px 15px; text-align: right; border-bottom: 1px solid var(--medium-gray); }
+        thead tr { background-color: var(--secondary-color); color: var(--white-color); font-weight: 700; }
+        tbody tr:nth-child(even) { background-color: var(--light-gray); }
+        tbody tr:hover { background-color: #e3f2fd; }
+
+        /* --- تنسيق الحالات --- */
+        .status-badge {
+            padding: 5px 12px;
+            border-radius: 15px;
+            font-weight: 600;
+            font-size: 0.9rem;
+            text-align: center;
+            display: inline-block;
+            min-width: 100px;
+        }
+        
+        .status-pending { background-color: var(--pending-color); color: var(--accent-color); border: 1px solid var(--pending-border); }
+        .status-overdue { background-color: var(--overdue-color); color: var(--error-color); border: 1px solid var(--overdue-border); }
+        .status-completed { background-color: var(--completed-color); color: var(--primary-color); border: 1px solid var(--completed-border); }
+
+        /* --- النافذة المنبثقة (Modal) --- */
+        .modal {
+            position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%;
+            overflow: auto; background-color: rgba(0, 0, 0, 0.6); display: flex;
+            justify-content: center; align-items: center;
+        }
+        .modal-content {
+            background-color: #fefefe; margin: auto; padding: 30px; border: 1px solid #888;
+            width: 80%; max-width: 700px; border-radius: 10px; position: relative;
+            animation: slideIn 0.4s;
+        }
+        @keyframes slideIn { from { transform: translateY(-50px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+        .close-modal {
+            color: #aaa; position: absolute; left: 20px; top: 15px; font-size: 28px;
+            font-weight: bold; cursor: pointer;
+        }
+        .close-modal:hover, .close-modal:focus { color: black; }
+        
+        /* --- تنسيق Checkbox --- */
+        .checkbox-group { display: flex; align-items: center; gap: 15px; flex-wrap: wrap; }
+        .checkbox-group label { margin: 0; display: flex; align-items: center; gap: 8px; cursor: pointer; }
+        input[type="checkbox"] { width: 18px; height: 18px; }
+        
+        /* --- صفحة المهام غير المنجزة --- */
+        .tasks-group { margin-top: 20px; border: 1px solid var(--medium-gray); border-radius: 8px; padding: 15px; background: #fff; }
+        .tasks-group-header { font-size: 1.3rem; font-weight: 700; color: var(--primary-color); background-color: var(--light-gray); padding: 10px; border-radius: 6px; margin-bottom: 15px; }
+        
+        /* --- متجاوبة (Responsive) --- */
+        @media (max-width: 768px) {
+            .form-grid { grid-template-columns: 1fr; }
+            #main-app-header { flex-direction: column; gap: 10px; padding: 15px; }
+            .header-info { width: 100%; justify-content: space-between; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- =======================
+         صفحة تسجيل الدخول
+    ======================== -->
+    <div id="login-page">
+        <div class="login-box">
+            <h1>نظام متابعة المهام</h1>
+            <p id="login-error" class="hidden">اسم المستخدم أو كلمة المرور غير صحيحة.</p>
+            <form id="login-form">
+                <div class="form-group">
+                    <label for="username">اسم المستخدم</label>
+                    <input type="text" id="username" required>
+                </div>
+                <div class="form-group" style="margin-top: 15px;">
+                    <label for="password">كلمة المرور</label>
+                    <input type="password" id="password" required>
+                </div>
+                <div class="actions-group">
+                    <button type="submit" class="btn btn-primary" style="flex-grow: 1;">تسجيل الدخول</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- =======================
+         واجهة التطبيق الرئيسية
+    ======================== -->
+    <div id="main-app" class="hidden">
+        <header id="main-app-header">
+            <h1>نظام متابعة المهام وحركة المستندات</h1>
+            <div class="header-info">
+                <span id="welcome-user"></span>
+                <button id="logout-btn" class="btn">تسجيل الخروج</button>
+            </div>
+        </header>
+        
+        <nav id="main-nav">
+            <button class="nav-btn" data-page="home-page">الرئيسية</button>
+            <button class="nav-btn" data-page="documents-page">تسجيل المستندات</button>
+            <button class="nav-btn" data-page="search-page">البحث</button>
+            <button class="nav-btn" data-page="unfinished-tasks-page">المهام الغير منجزة</button>
+            <button class="nav-btn" id="admin-nav-btn" data-page="admin-page">تهيئة النظام</button>
+        </nav>
+
+        <main id="page-container">
+            <!-- الصفحة الرئيسية -->
+            <div id="home-page" class="page-content">
+                <div class="card" style="text-align: center;">
+                    <h2 class="card-header" style="border: none;">مرحباً بك في نظام متابعة المهام الخاص بالادارة العامة لمكتب رئيس الهيئة.</h2>
+                </div>
+            </div>
+
+            <!-- صفحة تهيئة النظام (للأدمن فقط) -->
+            <div id="admin-page" class="page-content hidden">
+                <div class="card">
+                    <div class="card-header">تهيئة النظام</div>
+                    <div class="tab-container">
+                        <button class="tab-btn active" data-tab="admin-users-tab">إدارة المستخدمين</button>
+                        <button class="tab-btn" data-tab="admin-entities-tab">إدارة الجهات</button>
+                        <button class="tab-btn" data-tab="admin-serial-tab">الرقم التسلسلي</button>
+                        <button class="tab-btn" data-tab="admin-log-tab">سجل العمليات</button>
+                        <button class="tab-btn" data-tab="admin-backup-tab">النسخ الاحتياطي</button>
+                    </div>
+
+                    <!-- قسم إدارة المستخدمين -->
+                    <div id="admin-users-tab" class="tab-content active">
+                        <h4>إضافة/تعديل مستخدم</h4>
+                        <form id="user-form">
+                            <input type="hidden" id="user-id">
+                            <div class="form-grid">
+                                <div class="form-group">
+                                    <label for="user-username">اسم المستخدم</label>
+                                    <input type="text" id="user-username" required>
+                                </div>
+                                <div class="form-group">
+                                    <label for="user-password">كلمة المرور</label>
+                                    <input type="password" id="user-password" required>
+                                </div>
+                            </div>
+                            <div class="form-group" style="margin-top: 20px;">
+                                <label>صلاحيات الوصول للصفحات</label>
+                                <div class="checkbox-group">
+                                    <label><input type="checkbox" class="page-permission" value="documents-page"> تسجيل المستندات</label>
+                                    <label><input type="checkbox" class="page-permission" value="search-page"> البحث</label>
+                                    <label><input type="checkbox" class="page-permission" value="unfinished-tasks-page"> المهام الغير منجزة</label>
+                                </div>
+                            </div>
+                            <div class="form-group" style="margin-top: 20px;">
+                                <label>الجهات المسموح بعرضها</label>
+                                <div id="user-entities-permissions" class="checkbox-group" style="flex-direction: column; align-items: flex-start; max-height: 200px; overflow-y: auto; border: 1px solid #ddd; padding: 10px; border-radius: 5px;">
+                                    <!-- سيتم تعبئة الجهات هنا عبر جافاسكريبت -->
+                                </div>
+                            </div>
+                            <div class="actions-group">
+                                <button type="submit" class="btn btn-success">حفظ المستخدم</button>
+                                <button type="button" id="clear-user-form-btn" class="btn btn-secondary">نموذج جديد</button>
+                            </div>
+                        </form>
+                        <hr style="margin: 30px 0;">
+                        <h4>قائمة المستخدمين</h4>
+                        <div class="table-responsive">
+                            <table id="users-table">
+                                <thead><tr><th>اسم المستخدم</th><th>الإجراءات</th></tr></thead>
+                                <tbody></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- قسم إدارة الجهات -->
+                    <div id="admin-entities-tab" class="tab-content">
+                         <h4>إضافة فئة/جهة</h4>
+                        <form id="entity-form">
+                            <input type="hidden" id="entity-id">
+                            <div class="form-grid">
+                                <div class="form-group">
+                                    <label for="entity-name">اسم الجهة</label>
+                                    <input type="text" id="entity-name" required>
+                                </div>
+                                <div class="form-group">
+                                    <label for="entity-category">الفئة (مثال: المركز الرئيسي، الفروع)</label>
+                                    <input type="text" id="entity-category" required>
+                                </div>
+                            </div>
+                            <div class="actions-group">
+                                <button type="submit" class="btn btn-success">حفظ الجهة</button>
+                                <button type="button" id="clear-entity-form-btn" class="btn btn-secondary">نموذج جديد</button>
+                            </div>
+                        </form>
+                        <hr style="margin: 30px 0;">
+                        <h4>قائمة الجهات والفئات</h4>
+                        <div id="entities-list"></div>
+                    </div>
+                    
+                    <!-- قسم الرقم التسلسلي -->
+                    <div id="admin-serial-tab" class="tab-content">
+                        <h4>إعداد الرقم التسلسلي</h4>
+                        <form id="serial-form">
+                            <div class="form-group" style="max-width: 300px;">
+                                <label for="serial-start-number">الرقم التسلسلي الحالي للمستندات</label>
+                                <input type="number" id="serial-start-number" required min="0">
+                            </div>
+                            <div class="actions-group">
+                                <button type="submit" class="btn btn-success">حفظ الرقم</button>
+                            </div>
+                        </form>
+                    </div>
+                    
+                    <!-- قسم سجل العمليات -->
+                    <div id="admin-log-tab" class="tab-content">
+                        <h4>سجل العمليات</h4>
+                         <div class="table-responsive">
+                            <table id="log-table">
+                                <thead><tr><th>التاريخ والوقت</th><th>المستخدم</th><th>العملية</th><th>التفاصيل</th><th>إجراء</th></tr></thead>
+                                <tbody></tbody>
+                            </table>
+                        </div>
+                        <hr style="margin: 30px 0;">
+                        <h4>عمليات خطرة</h4>
+                        <div class="actions-group">
+                            <button id="clear-documents-btn" class="btn btn-warning">مسح سجلات المستندات فقط</button>
+                            <button id="wipe-all-data-btn" class="btn btn-danger">مسح كافة بيانات النظام</button>
+                        </div>
+                    </div>
+
+                    <!-- قسم النسخ الاحتياطي -->
+                    <div id="admin-backup-tab" class="tab-content">
+                        <h4>النسخ الاحتياطي للبيانات</h4>
+                        <p>يمكنك تصدير نسخة من كافة بيانات النظام (مستخدمين، جهات، مستندات، إعدادات) من قاعدة البيانات السحابية إلى ملف واحد لحفظها، أو استيراد ملف نسخة احتياطية لاستعادة البيانات إلى قاعدة البيانات السحابية. <strong>تحذير:</strong> الاستيراد سيقوم بمسح جميع البيانات الحالية على قاعدة البيانات أونلاين أولاً.</p>
+                        <div class="actions-group">
+                            <button id="export-data-btn" class="btn btn-success">تصدير نسخة احتياطية</button>
+                            <button id="import-data-btn" class="btn btn-primary">استيراد نسخة احتياطية</button>
+                            <input type="file" id="import-file-input" class="hidden" accept=".json">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- صفحة تسجيل المستندات -->
+            <div id="documents-page" class="page-content hidden">
+                 <div class="card">
+                    <div class="card-header">تسجيل ومتابعة المستندات</div>
+                    <div class="tab-container">
+                        <button class="tab-btn active" data-tab="doc-register-tab">تسجيل البيانات</button>
+                        <button class="tab-btn" data-tab="doc-followup-tab">التوجيهات والردود</button>
+                    </div>
+                    
+                    <div id="doc-register-tab" class="tab-content active">
+                        <form id="document-register-form">
+                            <div class="form-grid">
+                                <div class="form-group">
+                                    <label>الجهة المعنية</label>
+                                    <div class="cascading-dropdown-group">
+                                        <select class="category-dropdown" data-target="doc-concerned-entity" required></select>
+                                        <select id="doc-concerned-entity" class="entity-dropdown" disabled required></select>
+                                    </div>
+                                </div>
+                                 <div class="form-group">
+                                    <label>الجهة المستلمة</label>
+                                     <div class="cascading-dropdown-group">
+                                        <select class="category-dropdown" data-target="doc-receiving-entity" required></select>
+                                        <select id="doc-receiving-entity" class="entity-dropdown" disabled required></select>
+                                    </div>
+                                </div>
+                                <div class="form-group" style="grid-column: 1 / -1;">
+                                    <label for="doc-subject">الموضوع</label>
+                                    <input type="text" id="doc-subject" required>
+                                </div>
+                                 <div class="form-group" style="grid-column: 1 / -1;">
+                                    <label for="doc-directive">التوجيه / الرد (اختياري)</label>
+                                    <textarea id="doc-directive"></textarea>
+                                </div>
+                                <div class="form-group">
+                                    <label for="doc-due-days">مدة الإنجاز (أيام)</label>
+                                    <input type="number" id="doc-due-days" value="2" min="1" required>
+                                </div>
+                                <!-- START: إضافة حقل التاريخ -->
+                                <div class="form-group">
+                                    <label for="doc-registration-date">تاريخ التسجيل</label>
+                                    <input type="date" id="doc-registration-date" required>
+                                </div>
+                                <!-- END: إضافة حقل التاريخ -->
+                                 <div class="form-group">
+                                    <label for="doc-notes">ملاحظات</label>
+                                    <input type="text" id="doc-notes">
+                                </div>
+                            </div>
+                            <div class="actions-group">
+                                <button type="submit" class="btn btn-success">تسجيل المستند</button>
+                            </div>
+                        </form>
+                    </div>
+                    
+                    <div id="doc-followup-tab" class="tab-content">
+                         <form id="followup-search-form">
+                            <div class="form-grid">
+                                <div class="form-group">
+                                    <label for="followup-search-serial">الرقم التسلسلي</label>
+                                    <input type="number" id="followup-search-serial">
+                                </div>
+                                <div class="form-group">
+                                    <label for="followup-search-subject">الموضوع / البيان</label>
+                                    <input type="text" id="followup-search-subject">
+                                </div>
+                                <div class="form-group">
+                                    <label>الجهة المعنية</label>
+                                     <div class="cascading-dropdown-group">
+                                        <select class="category-dropdown" data-target="followup-search-concerned"></select>
+                                        <select id="followup-search-concerned" class="entity-dropdown" disabled></select>
+                                    </div>
+                                </div>
+                                <div class="form-group">
+                                    <label>الجهة المستلمة</label>
+                                    <div class="cascading-dropdown-group">
+                                        <select class="category-dropdown" data-target="followup-search-receiving"></select>
+                                        <select id="followup-search-receiving" class="entity-dropdown" disabled></select>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="actions-group">
+                                <button type="submit" class="btn btn-primary">عرض</button>
+                            </div>
+                        </form>
+                        <div class="table-responsive" id="followup-results-container" style="margin-top: 20px;"></div>
+                    </div>
+
+                </div>
+            </div>
+
+            <!-- صفحة البحث -->
+            <div id="search-page" class="page-content hidden">
+                <div class="card">
+                    <div class="card-header">البحث عن المستندات</div>
+                    <form id="main-search-form">
+                        <div class="form-grid">
+                            <div class="form-group"><label for="search-serial">الرقم التسلسلي</label><input type="number" id="search-serial"></div>
+                            <div class="form-group"><label for="search-text">نص من الموضوع أو التوجيه</label><input type="text" id="search-text"></div>
+                            <div class="form-group">
+                                <label>الجهة المعنية</label>
+                                 <div class="cascading-dropdown-group">
+                                    <select class="category-dropdown" data-target="search-concerned-entity"></select>
+                                    <select id="search-concerned-entity" class="entity-dropdown" disabled></select>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label>الجهة المستلمة</label>
+                                <div class="cascading-dropdown-group">
+                                    <select class="category-dropdown" data-target="search-receiving-entity"></select>
+                                    <select id="search-receiving-entity" class="entity-dropdown" disabled></select>
+                                </div>
+                            </div>
+                            <div class="form-group checkbox-group" style="align-items: flex-end;">
+                                <label><input type="checkbox" id="search-pending-only"> عرض "قيد الانتظار" فقط</label>
+                            </div>
+                        </div>
+                        <div class="actions-group">
+                            <button type="submit" class="btn btn-primary">بحث</button>
+                        </div>
+                    </form>
+                    <div class="table-responsive" id="search-results-container" style="margin-top: 20px;">
+                        <p>يرجى إدخال معايير البحث والضغط على زر "بحث" لعرض النتائج.</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- صفحة المهام غير المنجزة -->
+            <div id="unfinished-tasks-page" class="page-content hidden">
+                 <div class="card">
+                    <div class="card-header">عرض المهام غير المنجزة</div>
+                     <form id="unfinished-tasks-form">
+                        <div class="form-grid">
+                             <div class="form-group">
+                                <label>تصفية حسب الجهة المستلمة</label>
+                                <div class="cascading-dropdown-group">
+                                    <select class="category-dropdown" data-target="unfinished-receiving-entity"></select>
+                                    <select id="unfinished-receiving-entity" class="entity-dropdown" disabled></select>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label>الحالة</label>
+                                <div class="checkbox-group">
+                                    <label><input type="checkbox" id="unfinished-status-pending" checked> قيد الإنجاز (لم تنته المدة)</label>
+                                    <label><input type="checkbox" id="unfinished-status-overdue" checked> متأخرة (انتهت المدة)</label>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="actions-group">
+                            <button type="submit" class="btn btn-primary">عرض</button>
+                            <button type="button" id="unfinished-show-all-btn" class="btn btn-secondary hidden">عرض الكل</button>
+                        </div>
+                    </form>
+                    <div id="unfinished-tasks-results-container" style="margin-top: 30px;">
+                        <p>اضغط على "عرض" لإظهار المهام غير المنجزة.</p>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+    
+    <!-- النافذة المنبثقة للتوجيه والرد -->
+    <div id="followup-modal" class="modal hidden">
+        <div class="modal-content">
+            <span class="close-modal">×</span>
+            <h3 class="card-header">توجيه / رد على المستند</h3>
+            <form id="followup-modal-form">
+                <input type="hidden" id="followup-modal-original-doc-id">
+                <input type="hidden" id="followup-modal-serial">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>الجهة المعنية</label>
+                        <div class="cascading-dropdown-group">
+                            <select id="followup-modal-concerned-category" class="category-dropdown" data-target="followup-modal-concerned-entity" required></select>
+                            <select id="followup-modal-concerned-entity" class="entity-dropdown" disabled required></select>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>الجهة المستلمة (الجديدة)</label>
+                        <div class="cascading-dropdown-group">
+                            <select id="followup-modal-receiving-category" class="category-dropdown" data-target="followup-modal-receiving-entity" required></select>
+                            <select id="followup-modal-receiving-entity" class="entity-dropdown" disabled required></select>
+                        </div>
+                    </div>
+                    <div class="form-group" style="grid-column: 1 / -1;"><label for="followup-modal-subject">الموضوع</label><input type="text" id="followup-modal-subject" readonly></div>
+                     <div class="form-group" style="grid-column: 1 / -1;"><label for="followup-modal-directive">التوجيه / الرد (الجديد)</label><textarea id="followup-modal-directive" required></textarea></div>
+                    <div class="form-group"><label for="followup-modal-due-days">مدة الإنجاز (أيام)</label><input type="number" id="followup-modal-due-days" value="2" min="1" required></div>
+                     <!-- START: إضافة حقل التاريخ للنافذة -->
+                     <div class="form-group">
+                        <label for="followup-modal-registration-date">تاريخ التوجيه</label>
+                        <input type="date" id="followup-modal-registration-date" required>
+                    </div>
+                    <!-- END: إضافة حقل التاريخ للنافذة -->
+                     <div class="form-group"><label for="followup-modal-notes">ملاحظات</label><input type="text" id="followup-modal-notes"></div>
+                </div>
+                <div class="actions-group">
+                    <button type="submit" class="btn btn-success">تسجيل التوجيه</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+
+    <script>
+    document.addEventListener('DOMContentLoaded', () => {
+
+        // ==========================================
+        //  1. إعدادات Firebase والاتصال
+        // ==========================================
+        
+        const firebaseConfig = {
+            apiKey: "AIzaSyBNia7jkD3iWBoucZChtcxjFWVlWo6vigM",
+            authDomain: "osama-c2442.firebaseapp.com",
+            databaseURL: "https://osama-c2442-default-rtdb.firebaseio.com",
+            projectId: "osama-c2442",
+            storageBucket: "osama-c2442.firebasestorage.app",
+            messagingSenderId: "589639090522",
+            appId: "1:589639090522:web:0ed1dedd3aceb9d288b363"
+        };
+        
+        firebase.initializeApp(firebaseConfig);
+        const rtdb = firebase.database();
+        
+        let currentUser = null;
+
+        const STORES = {
+            USERS: 'users',
+            ENTITIES: 'entities',
+            DOCUMENTS: 'documents',
+            LOGS: 'logs',
+            SETTINGS: 'settings'
+        };
+        const ALL_STORES = Object.values(STORES);
+
+        
+        // ==========================================
+        //  2. دوال مساعدة لـ RTDB والعمليات العامة
+        // ==========================================
+
+        async function rtdbGetAll(path) {
+            try {
+                const snapshot = await rtdb.ref(path).get();
+                const data = snapshot.val();
+                return data ? Object.values(data) : [];
+            } catch (error) {
+                console.error(`Error getting all from ${path}:`, error);
+                showAlert(`فشل في جلب البيانات من ${path}`, 'error');
+                return [];
+            }
+        }
+        
+        async function rtdbGetNextId(counterName) {
+            const counterRef = rtdb.ref(`${STORES.SETTINGS}/counters/${counterName}`);
+            const { committed, snapshot } = await counterRef.transaction(currentValue => (currentValue || 0) + 1);
+            if (committed) return snapshot.val();
+            else throw new Error("Transaction failed to get next ID");
+        }
+
+        function showAlert(message, type = 'success') { alert(message); }
+
+        async function logAction(action, details, meta = {}) {
+            if (!currentUser) return;
+            try {
+                const logId = await rtdbGetNextId(STORES.LOGS);
+                const logEntry = {
+                    id: logId,
+                    userId: currentUser.id,
+                    username: currentUser.username,
+                    action: action,
+                    details: details,
+                    timestamp: new Date().toISOString(),
+                    meta: meta
+                };
+                await rtdb.ref(`${STORES.LOGS}/${logId}`).set(logEntry);
+            } catch (error) {
+                console.error("Error logging action:", error);
+            }
+        }
+        
+        function formatDate(dateString) {
+            if (!dateString) return '---';
+            const date = new Date(dateString);
+            return date.toLocaleDateString('ar-EG', { year: 'numeric', month: 'long', day: 'numeric' });
+        }
+        
+        // START: دالة مساعدة لضبط تاريخ اليوم
+        function getISODateString(date = new Date()) {
+            return date.toISOString().split('T')[0];
+        }
+        // END: دالة مساعدة لضبط تاريخ اليوم
+
+
+        // ==========================================
+        //  3. منطق المصادقة وتسجيل الدخول/الخروج
+        // ==========================================
+        const loginForm = document.getElementById('login-form');
+        const loginPage = document.getElementById('login-page');
+        const mainApp = document.getElementById('main-app');
+        const loginError = document.getElementById('login-error');
+
+        loginForm.addEventListener('submit', handleLogin);
+        document.getElementById('logout-btn').addEventListener('click', handleLogout);
+
+        async function handleLogin(e) {
+            e.preventDefault();
+            const username = document.getElementById('username').value.trim();
+            const password = document.getElementById('password').value;
+            loginError.classList.add('hidden');
+
+            if (username === 'اسامة' && password === '1290') {
+                currentUser = { id: 0, username: 'اسامة', isAdmin: true, permissions: { pages: ['admin-page', 'documents-page', 'search-page', 'unfinished-tasks-page'], entities: 'all' } };
+                startSession();
+                return;
+            }
+
+            try {
+                const snapshot = await rtdb.ref(STORES.USERS).orderByChild('username').equalTo(username).once('value');
+                const usersData = snapshot.val();
+                if (!usersData) {
+                    loginError.classList.remove('hidden'); return;
+                }
+                const userKey = Object.keys(usersData)[0];
+                const user = usersData[userKey];
+
+                if (user && user.password === password) {
+                    currentUser = user;
+                    startSession();
+                } else {
+                    loginError.classList.remove('hidden');
+                }
+            } catch (error) {
+                console.error("Login error:", error);
+                showAlert('حدث خطأ أثناء محاولة تسجيل الدخول. تأكد من اتصالك بالإنترنت.', 'error');
+            }
+        }
+
+        function startSession() {
+            sessionStorage.setItem('currentUser', JSON.stringify(currentUser));
+            loginPage.classList.add('hidden');
+            mainApp.classList.remove('hidden');
+            document.getElementById('welcome-user').textContent = `مرحباً, ${currentUser.username}`;
+            setupUIBasedOnPermissions();
+            navigateTo('home-page');
+        }
+
+        function handleLogout() {
+            currentUser = null;
+            sessionStorage.removeItem('currentUser');
+            mainApp.classList.add('hidden');
+            loginPage.classList.remove('hidden');
+            loginForm.reset();
+        }
+
+        function checkSession() {
+            const userJson = sessionStorage.getItem('currentUser');
+            if (userJson) {
+                currentUser = JSON.parse(userJson);
+                startSession();
+            }
+        }
+        
+        // ==========================================
+        //  4. التحكم في واجهة المستخدم والصلاحيات
+        // ==========================================
+        const navButtons = document.querySelectorAll('#main-nav .nav-btn');
+        
+        navButtons.forEach(btn => btn.addEventListener('click', () => navigateTo(btn.dataset.page)));
+
+        async function navigateTo(pageId) {
+            document.querySelectorAll('.page-content').forEach(page => page.classList.add('hidden'));
+            document.getElementById(pageId).classList.remove('hidden');
+            
+            navButtons.forEach(btn => btn.classList.remove('active'));
+            const activeBtn = document.querySelector(`.nav-btn[data-page="${pageId}"]`);
+            if(activeBtn) activeBtn.classList.add('active');
+            
+            if(pageId === 'admin-page') {
+                await Promise.all([renderUsers(), renderEntities(), loadSerialNumberSetting(), renderLogs()]);
+            }
+
+            if(pageId === 'documents-page' || pageId === 'search-page' || pageId === 'unfinished-tasks-page' || pageId === 'followup-modal') {
+                await setupAllCascadingDropdowns();
+            }
+        }
+        
+        function setupUIBasedOnPermissions() {
+            navButtons.forEach(btn => {
+                const page = btn.dataset.page;
+                const isHomePage = page === 'home-page';
+                if (isHomePage) { btn.style.display = 'block'; return; }
+                const hasAccess = currentUser.isAdmin || (currentUser.permissions && currentUser.permissions.pages.includes(page));
+                btn.style.display = hasAccess ? 'block' : 'none';
+            });
+            document.getElementById('admin-nav-btn').style.display = currentUser.isAdmin ? 'block' : 'none';
+
+            const showAllBtnUnfinished = document.getElementById('unfinished-show-all-btn');
+            if(showAllBtnUnfinished) showAllBtnUnfinished.classList.toggle('hidden', !currentUser.isAdmin);
+        }
+        
+        document.querySelectorAll('.tab-container').forEach(container => {
+            container.addEventListener('click', (e) => {
+                if (e.target.classList.contains('tab-btn')) {
+                    const tabId = e.target.dataset.tab;
+                    const parentCard = e.target.closest('.card');
+                    parentCard.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+                    parentCard.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
+                    e.target.classList.add('active');
+                    document.getElementById(tabId).classList.add('active');
+                }
+            });
+        });
+        
+        // ==========================================
+        //  5. قسم النسخ الاحتياطي والاستعادة
+        // ==========================================
+        const exportBtn = document.getElementById('export-data-btn');
+        const importBtn = document.getElementById('import-data-btn');
+        const importFileInput = document.getElementById('import-file-input');
+        
+        exportBtn.addEventListener('click', async () => {
+             try {
+                showAlert('جاري تجهيز البيانات للتصدير...');
+                const snapshot = await rtdb.ref().get();
+                const backupData = snapshot.val();
+                
+                const jsonString = JSON.stringify(backupData, null, 2);
+                const blob = new Blob([jsonString], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `rtdb_backup_${new Date().toISOString().slice(0,10)}.json`;
+                a.click();
+                URL.revokeObjectURL(url);
+                
+                showAlert('تم تصدير البيانات من قاعدة البيانات أونلاين بنجاح.');
+                logAction('تصدير بيانات', 'تم إنشاء نسخة احتياطية من Realtime Database.');
+
+            } catch (error) {
+                showAlert('فشل تصدير البيانات.', 'error');
+                console.error('Export failed:', error);
+            }
+        });
+        
+        importBtn.addEventListener('click', () => importFileInput.click());
+        
+        importFileInput.addEventListener('change', (event) => {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            if (!confirm('تحذير خطير: هذا الإجراء سيقوم بمسح جميع البيانات الحالية في قاعدة البيانات أونلاين ثم يرفع البيانات من الملف. هل أنت متأكد من المتابعة؟')) {
+                importFileInput.value = ''; return;
+            }
+            
+            const reader = new FileReader();
+            reader.onload = async (e) => {
+                try {
+                    const backupData = JSON.parse(e.target.result);
+                    showAlert('جاري مسح البيانات القديمة...');
+                    await rtdb.ref().remove();
+                    showAlert('تم المسح. جاري استيراد البيانات الجديدة...');
+                    await rtdb.ref().set(backupData);
+                    alert('تم استيراد البيانات بنجاح! سيتم إعادة تحميل الصفحة لتطبيق التغييرات.');
+                    location.reload();
+                } catch (error) {
+                    showAlert('فشل في قراءة ملف النسخة الاحتياطية. تأكد من أن الملف صحيح.', 'error');
+                    console.error('Import failed:', error);
+                }
+            };
+            reader.readAsText(file);
+            importFileInput.value = '';
+        });
+
+        // ==========================================
+        //  6. منطق القوائم المنسدلة للجهات
+        // ==========================================
+        async function setupAllCascadingDropdowns() {
+            const allEntities = await rtdbGetAll(STORES.ENTITIES);
+            
+            document.querySelectorAll('.category-dropdown').forEach(categorySelect => {
+                setupCascadingDropdown(categorySelect, allEntities);
+            });
+        }
+
+        function setupCascadingDropdown(categorySelect, allEntities) {
+            const targetEntityDropdownId = categorySelect.dataset.target;
+            const entitySelect = document.getElementById(targetEntityDropdownId);
+
+            const categories = [...new Set(allEntities.map(e => e.category))].sort((a, b) => a.localeCompare(b, 'ar'));
+            
+            const currentCategoryValue = categorySelect.value;
+            categorySelect.innerHTML = '<option value="">-- اختر الفئة --</option>';
+            categories.forEach(cat => {
+                const option = document.createElement('option');
+                option.value = cat;
+                option.textContent = cat;
+                categorySelect.appendChild(option);
+            });
+            categorySelect.value = currentCategoryValue;
+
+            categorySelect.addEventListener('change', () => {
+                const selectedCategory = categorySelect.value;
+                entitySelect.innerHTML = '<option value="">-- اختر الجهة --</option>';
+                entitySelect.disabled = true;
+
+                if (selectedCategory) {
+                    const filteredEntities = allEntities
+                        .filter(e => e.category === selectedCategory)
+                        .sort((a,b) => a.name.localeCompare(b.name, 'ar'));
+
+                    filteredEntities.forEach(entity => {
+                        const option = document.createElement('option');
+                        option.value = entity.id;
+                        option.textContent = entity.name;
+                        entitySelect.appendChild(option);
+                    });
+                    entitySelect.disabled = false;
+                }
+            });
+        }
+
+        const followupSearchForm = document.getElementById('followup-search-form');
+        followupSearchForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            let allFollowupDocs = (await rtdbGetAll(STORES.DOCUMENTS)).filter(d => d.status === 'قيد الانتظار');
+
+            const serial = document.getElementById('followup-search-serial').value;
+            const subject = document.getElementById('followup-search-subject').value.toLowerCase();
+            const concernedId = document.getElementById('followup-search-concerned').value;
+            const receivingId = document.getElementById('followup-search-receiving').value;
+
+            if (!serial && !subject && !concernedId && !receivingId) {
+                showAlert('يجب إدخال معيار واحد للبحث على الأقل.');
+                return;
+            }
+            
+            if (serial) allFollowupDocs = allFollowupDocs.filter(d => d.serialNumber == serial);
+            if (subject) allFollowupDocs = allFollowupDocs.filter(d => (d.subject.toLowerCase().includes(subject) || (d.directive && d.directive.toLowerCase().includes(subject))));
+            if (concernedId) allFollowupDocs = allFollowupDocs.filter(d => d.concernedEntityId == concernedId);
+            if (receivingId) allFollowupDocs = allFollowupDocs.filter(d => d.receivingEntityId == receivingId);
+            
+            renderFollowupResults(allFollowupDocs);
+        });
+        
+        document.querySelector('#followup-modal .close-modal').addEventListener('click', () => { document.getElementById('followup-modal').classList.add('hidden'); });
+        
+        // ==========================================
+        //  7. قسم البحث
+        // ==========================================
+        const mainSearchForm = document.getElementById('main-search-form');
+        mainSearchForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const searchCriteria = {
+                serial: document.getElementById('search-serial').value,
+                text: document.getElementById('search-text').value.toLowerCase(),
+                concernedId: document.getElementById('search-concerned-entity').value,
+                receivingId: document.getElementById('search-receiving-entity').value,
+                pendingOnly: document.getElementById('search-pending-only').checked,
+            };
+
+            if (!searchCriteria.serial && !searchCriteria.text && !searchCriteria.concernedId && !searchCriteria.receivingId && !searchCriteria.pendingOnly) {
+                showAlert('يرجى تحديد معيار واحد للبحث على الأقل.', 'warning');
+                const container = document.getElementById('search-results-container');
+                container.innerHTML = '<p>يرجى إدخال معايير البحث والضغط على زر "بحث" لعرض النتائج.</p>';
+                return;
+            }
+
+            logAction('تنفيذ بحث', `المعايير: ${JSON.stringify(searchCriteria)}`);
+            
+            let allDocs = await rtdbGetAll(STORES.DOCUMENTS);
+
+            if (searchCriteria.serial) allDocs = allDocs.filter(d => d.serialNumber == searchCriteria.serial);
+            if (searchCriteria.text) allDocs = allDocs.filter(d => d.subject.toLowerCase().includes(searchCriteria.text) || (d.directive && d.directive.toLowerCase().includes(searchCriteria.text)));
+            if (searchCriteria.concernedId) allDocs = allDocs.filter(d => d.concernedEntityId == searchCriteria.concernedId);
+            if (searchCriteria.receivingId) allDocs = allDocs.filter(d => d.receivingEntityId == searchCriteria.receivingId);
+            if (searchCriteria.pendingOnly) allDocs = allDocs.filter(d => d.status === 'قيد الانتظار');
+
+            renderSearchResults(allDocs.sort((a, b) => b.id - a.id));
+        });
+
+        // ==========================================
+        //  8. قسم المهام غير المنجزة
+        // ==========================================
+        const unfinishedTasksForm = document.getElementById('unfinished-tasks-form');
+        unfinishedTasksForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const filterCriteria = {
+                receivingId: document.getElementById('unfinished-receiving-entity').value,
+                showPending: document.getElementById('unfinished-status-pending').checked,
+                showOverdue: document.getElementById('unfinished-status-overdue').checked
+            };
+            logAction('عرض المهام غير المنجزة', `الفلاتر: ${JSON.stringify(filterCriteria)}`);
+            
+            let pendingDocs = (await rtdbGetAll(STORES.DOCUMENTS)).filter(d => d.status === 'قيد الانتظار');
+            
+            if (filterCriteria.receivingId) {
+                pendingDocs = pendingDocs.filter(d => d.receivingEntityId == filterCriteria.receivingId);
+            }
+
+            const today = new Date(); today.setHours(0,0,0,0);
+            let finalDocs = [];
+            if (filterCriteria.showPending) finalDocs.push(...pendingDocs.filter(d => new Date(d.dueDate) >= today));
+            if (filterCriteria.showOverdue) finalDocs.push(...pendingDocs.filter(d => new Date(d.dueDate) < today));
+            
+            renderUnfinishedTasks(finalDocs);
+        });
+        
+        document.getElementById('unfinished-show-all-btn').addEventListener('click', async () => {
+            logAction('عرض كل المهام غير المنجزة', 'الأدمن طلب عرض كل المهام غير المنجزة');
+            const allUnfinishedDocs = (await rtdbGetAll(STORES.DOCUMENTS)).filter(d => d.status === 'قيد الانتظار');
+            renderUnfinishedTasks(allUnfinishedDocs);
+        });
+
+        async function renderUnfinishedTasks(docs) {
+            const container = document.getElementById('unfinished-tasks-results-container');
+             if (docs.length === 0) {
+                container.innerHTML = '<p>لا توجد مهام غير منجزة حسب الفلاتر المحددة.</p>';
+                return;
+            }
+            const entities = await rtdbGetAll(STORES.ENTITIES);
+            const entityMap = new Map(entities.map(e => [e.id, e.name]));
+            const grouped = docs.reduce((acc, doc) => { (acc[doc.receivingEntityId] = acc[doc.receivingEntityId] || []).push(doc); return acc; }, {});
+            container.innerHTML = '';
+            const today = new Date(); today.setHours(0,0,0,0);
+            const isAdmin = currentUser.isAdmin;
+            Object.keys(grouped).sort((a,b) => (entityMap.get(parseInt(a)) || '').localeCompare(entityMap.get(parseInt(b)) || '', 'ar')).forEach(entityId => {
+                const entityName = entityMap.get(parseInt(entityId)) || 'جهة غير محددة';
+                const groupDiv = document.createElement('div');
+                groupDiv.className = 'tasks-group';
+                let tableHtml = `<h3 class="tasks-group-header">${entityName}</h3><div class="table-responsive"><table><thead><tr><th>ر. تسلسلي</th><th>الجهة المعنية</th><th>الموضوع</th><th>تاريخ التوجيه</th><th>إنجاز حتى</th><th>الحالة</th>${isAdmin ? '<th>الإجراء</th>' : ''}</tr></thead><tbody>`;
+                grouped[entityId].sort((a, b) => new Date(a.dueDate) - new Date(b.dueDate)).forEach(doc => {
+                    const dueDate = new Date(doc.dueDate);
+                    const isOverdue = dueDate < today;
+                    const statusClass = isOverdue ? 'status-overdue' : 'status-pending';
+                    const statusText = isOverdue ? 'متأخر' : 'قيد الإنجاز';
+                    tableHtml += `<tr><td>${doc.serialNumber}</td><td>${entityMap.get(doc.concernedEntityId) || '---'}</td><td>${doc.subject}<br><small>${doc.directive || ''}</small></td><td>${formatDate(doc.registrationDate)}</td><td>${formatDate(doc.dueDate)}</td><td><span class="status-badge ${statusClass}">${statusText}</span></td>${isAdmin ? `<td><button class="btn btn-success btn-sm" onclick="markTaskAsComplete(${doc.id})">تم الإنجاز</button></td>` : ''}</tr>`;
+                });
+                tableHtml += `</tbody></table></div>`;
+                groupDiv.innerHTML = tableHtml;
+                container.appendChild(groupDiv);
+            });
+        }
+        
+        window.markTaskAsComplete = async (docId) => {
+            if (!confirm('هل أنت متأكد من تحويل حالة هذه المهمة إلى "تم"؟')) return;
+            try {
+                await rtdb.ref(`${STORES.DOCUMENTS}/${docId}`).update({
+                    status: 'تم',
+                    completionDate: new Date().toISOString()
+                });
+                showAlert('تم تحديث حالة المهمة بنجاح.');
+                logAction('إنجاز مهمة يدوياً', `تم إنجاز المستند ذو المعرف: ${docId}`, { actionType: 'COMPLETE_TASK', docId: docId });
+                unfinishedTasksForm.dispatchEvent(new Event('submit', { bubbles: true }));
+            } catch (error) {
+                showAlert('فشل تحديث المهمة.', 'error'); console.error(error);
+            }
+        };
+
+        // ==========================================
+        //  9. نقطة بداية التطبيق والوظائف الإدارية
+        // ==========================================
+        async function main() {
+            try {
+                // START: تعيين تاريخ اليوم كقيمة افتراضية عند التحميل
+                document.getElementById('doc-registration-date').value = getISODateString();
+                // END: تعيين تاريخ اليوم
+                
+                document.getElementById('user-form').addEventListener('submit', async (e) => {
+                    e.preventDefault();
+                    const id = document.getElementById('user-id').value;
+                    const username = document.getElementById('user-username').value;
+                    const password = document.getElementById('user-password').value;
+                    const pagePermissions = Array.from(document.querySelectorAll('.page-permission:checked')).map(cb => cb.value);
+                    const entityPermissions = Array.from(document.querySelectorAll('.entity-permission:checked')).map(cb => parseInt(cb.value));
+                    
+                    try {
+                        if (id) {
+                            const userUpdate = { username, password, permissions: { pages: pagePermissions, entities: entityPermissions } };
+                            await rtdb.ref(`${STORES.USERS}/${id}`).update(userUpdate);
+                            showAlert('تم تعديل المستخدم');
+                            logAction('تعديل مستخدم', `اسم المستخدم: ${username}`);
+                        } else {
+                            const newId = await rtdbGetNextId(STORES.USERS);
+                            const user = { id: newId, username, password, isAdmin: false, permissions: { pages: pagePermissions, entities: entityPermissions } };
+                            await rtdb.ref(`${STORES.USERS}/${newId}`).set(user);
+                            showAlert('تم إضافة المستخدم');
+                            logAction('إضافة مستخدم', `اسم المستخدم: ${username}`, { actionType: 'CREATE_USER', userId: newId });
+                        }
+                        document.getElementById('user-form').reset(); document.getElementById('user-id').value = ''; renderUsers();
+                    } catch (error) {
+                         showAlert('حدث خطأ. قد يكون اسم المستخدم موجودًا بالفعل.', 'error'); console.error(error);
+                    }
+                });
+                
+                renderUsers = async () => {
+                    const users = (await rtdbGetAll(STORES.USERS)).sort((a,b) => a.id - b.id);
+                    const usersTableBody = document.querySelector('#users-table tbody');
+                    usersTableBody.innerHTML = '';
+                    users.forEach(user => {
+                        const tr = document.createElement('tr');
+                        tr.innerHTML = `<td>${user.username}</td><td><button class="btn btn-warning btn-sm" onclick="editUser(${user.id})">تعديل</button> <button class="btn btn-danger btn-sm" onclick="deleteUser(${user.id}, '${user.username}')">حذف</button></td>`;
+                        usersTableBody.appendChild(tr);
+                    });
+                };
+
+                window.editUser = async (id) => {
+                    const snapshot = await rtdb.ref(`${STORES.USERS}/${id}`).get();
+                    if(snapshot.exists()) {
+                        const user = snapshot.val();
+                        document.getElementById('user-form').reset();
+                        document.getElementById('user-id').value = user.id;
+                        document.getElementById('user-username').value = user.username;
+                        document.getElementById('user-password').value = user.password;
+                        document.querySelectorAll('.page-permission').forEach(cb => { cb.checked = user.permissions.pages.includes(cb.value); });
+                        document.querySelectorAll('.entity-permission').forEach(cb => { cb.checked = user.permissions.entities.includes(parseInt(cb.value)); });
+                    }
+                };
+                
+                window.deleteUser = async (id, username) => {
+                    if (confirm(`هل أنت متأكد من حذف المستخدم "${username}"؟`)) {
+                        await rtdb.ref(`${STORES.USERS}/${id}`).remove();
+                        showAlert('تم حذف المستخدم'); logAction('حذف مستخدم', `اسم المستخدم: ${username}`); renderUsers();
+                    }
+                };
+
+                document.getElementById('entity-form').addEventListener('submit', async (e) => {
+                    e.preventDefault();
+                    const id = document.getElementById('entity-id').value;
+                    const entityData = { name: document.getElementById('entity-name').value, category: document.getElementById('entity-category').value };
+                    if (id) {
+                        await rtdb.ref(`${STORES.ENTITIES}/${id}`).update(entityData);
+                        showAlert('تم تعديل الجهة'); logAction('تعديل جهة', `الجهة: ${entityData.name}`);
+                    } else {
+                        const newId = await rtdbGetNextId(STORES.ENTITIES);
+                        entityData.id = newId;
+                        await rtdb.ref(`${STORES.ENTITIES}/${newId}`).set(entityData);
+                        showAlert('تم إضافة الجهة'); logAction('إضافة جهة', `الجهة: ${entityData.name}`, { actionType: 'CREATE_ENTITY', entityId: newId });
+                    }
+                    document.getElementById('entity-form').reset(); document.getElementById('entity-id').value = ''; renderEntities(); setupAllCascadingDropdowns();
+                });
+                
+                renderEntities = async () => {
+                    const entities = await rtdbGetAll(STORES.ENTITIES);
+                    const grouped = entities.reduce((acc, entity) => { (acc[entity.category] = acc[entity.category] || []).push(entity); return acc; }, {});
+                    const entitiesListDiv = document.getElementById('entities-list');
+                    const userEntitiesPermissions = document.getElementById('user-entities-permissions');
+                    entitiesListDiv.innerHTML = '';
+                    userEntitiesPermissions.innerHTML = '';
+                    Object.keys(grouped).sort((a,b) => a.localeCompare(b,'ar')).forEach(category => {
+                        const categoryDiv = document.createElement('div');
+                        categoryDiv.className = 'tasks-group';
+                        categoryDiv.innerHTML = `<h4 class="tasks-group-header">${category}</h4>`;
+                        const ul = document.createElement('ul');
+                        ul.style.listStyle = 'none';
+                        grouped[category].sort((a,b) => a.name.localeCompare(b.name, 'ar')).forEach(entity => {
+                            const li = document.createElement('li');
+                            li.style.cssText = 'display:flex; justify-content:space-between; padding:5px; align-items: center;';
+                            li.innerHTML = `<span>${entity.name}</span><div><button class="btn btn-warning btn-sm" onclick="editEntity(${entity.id})">تعديل</button> <button class="btn btn-danger btn-sm" onclick="deleteEntity(${entity.id}, '${entity.name}')">حذف</button></div>`;
+                            ul.appendChild(li);
+                            const permissionLabel = document.createElement('label');
+                            permissionLabel.innerHTML = `<input type="checkbox" class="entity-permission" value="${entity.id}"> ${entity.name} (${entity.category})`;
+                            userEntitiesPermissions.appendChild(permissionLabel);
+                        });
+                        categoryDiv.appendChild(ul);
+                        entitiesListDiv.appendChild(categoryDiv);
+                    });
+                };
+                
+                window.editEntity = async (id) => { 
+                    const snapshot = await rtdb.ref(`${STORES.ENTITIES}/${id}`).get();
+                    if(snapshot.exists()) {
+                         const entity = snapshot.val(); 
+                         document.getElementById('entity-form').reset(); 
+                         document.getElementById('entity-id').value = entity.id; 
+                         document.getElementById('entity-name').value = entity.name; 
+                         document.getElementById('entity-category').value = entity.category;
+                    }
+                };
+
+                window.deleteEntity = async (id, name) => { 
+                    if (confirm(`هل أنت متأكد من حذف الجهة "${name}"؟`)) { 
+                        await rtdb.ref(`${STORES.ENTITIES}/${id}`).remove();
+                        showAlert('تم حذف الجهة'); logAction('حذف جهة', `الجهة: ${name}`); renderEntities(); setupAllCascadingDropdowns(); 
+                    } 
+                };
+                
+                document.getElementById('serial-form').addEventListener('submit', async (e) => { 
+                    e.preventDefault(); 
+                    const startNumber = parseInt(document.getElementById('serial-start-number').value); 
+                    await rtdb.ref(`${STORES.SETTINGS}/serialNumber`).set({ value: startNumber });
+                    showAlert('تم حفظ الرقم التسلسلي'); 
+                    logAction('تحديث الرقم التسلسلي', `تم ضبط الرقم إلى: ${startNumber}`); 
+                });
+                
+                loadSerialNumberSetting = async () => { 
+                    const snapshot = await rtdb.ref(`${STORES.SETTINGS}/serialNumber`).get();
+                    document.getElementById('serial-start-number').value = snapshot.exists() ? snapshot.val().value : 0;
+                };
+                
+                getNextSerialNumber = async () => {
+                    const serialRef = rtdb.ref(`${STORES.SETTINGS}/serialNumber/value`);
+                    const { snapshot } = await serialRef.transaction(currentValue => (currentValue || 0) + 1);
+                    return snapshot.val();
+                };
+                
+                renderLogs = async () => { 
+                    const logs = await rtdbGetAll(STORES.LOGS);
+                    const logTableBody = document.querySelector('#log-table tbody'); 
+                    logTableBody.innerHTML = ''; 
+                    logs.sort((a,b) => b.id - a.id).forEach(log => { 
+                        const tr = document.createElement('tr'); 
+                        tr.innerHTML = `<td>${formatDate(log.timestamp)} ${new Date(log.timestamp).toLocaleTimeString('ar-EG')}</td><td>${log.username}</td><td>${log.action}</td><td>${log.details}</td><td><button class="btn btn-danger btn-sm" onclick="deleteLogEntryAndUndo(${log.id})">مسح وتراجع</button></td>`; 
+                        logTableBody.appendChild(tr); 
+                    }); 
+                };
+                
+                window.deleteLogEntryAndUndo = async (logId) => {
+                    if (!confirm('هل أنت متأكد من حذف هذا السجل؟ سيتم التراجع عن العملية المرتبطة به إن أمكن.')) return;
+                    
+                    const logSnapshot = await rtdb.ref(`${STORES.LOGS}/${logId}`).get();
+                    if (!logSnapshot.exists()) {
+                        showAlert('السجل غير موجود بالفعل.', 'error');
+                        renderLogs(); return;
+                    }
+
+                    const log = logSnapshot.val();
+                    const meta = log.meta;
+
+                    try {
+                        if (meta && meta.actionType) {
+                            switch (meta.actionType) {
+                                case 'CREATE_DOCUMENT':
+                                    await rtdb.ref(`${STORES.DOCUMENTS}/${meta.docId}`).remove();
+                                    showAlert('تم التراجع عن إنشاء المستند.'); break;
+                                case 'CREATE_USER':
+                                    await rtdb.ref(`${STORES.USERS}/${meta.userId}`).remove();
+                                    showAlert('تم التراجع عن إنشاء المستخدم.'); break;
+                                case 'CREATE_ENTITY':
+                                     await rtdb.ref(`${STORES.ENTITIES}/${meta.entityId}`).remove();
+                                    showAlert('تم التراجع عن إنشاء الجهة.'); break;
+                                case 'ADD_FOLLOWUP':
+                                    const updates = {};
+                                    updates[`${STORES.DOCUMENTS}/${meta.newDocId}`] = null;
+                                    updates[`${STORES.DOCUMENTS}/${meta.originalDocId}/status`] = 'قيد الانتظار';
+                                    updates[`${STORES.DOCUMENTS}/${meta.originalDocId}/completionDate`] = null;
+                                    await rtdb.ref().update(updates);
+                                    showAlert('تم التراجع عن إضافة التوجيه.'); break;
+                                case 'COMPLETE_TASK':
+                                    await rtdb.ref(`${STORES.DOCUMENTS}/${meta.docId}`).update({ status: 'قيد الانتظار', completionDate: null });
+                                    showAlert('تم التراجع عن إنجاز المهمة.'); break;
+                                default:
+                                    showAlert('هذا النوع من السجلات لا يدعم التراجع التلقائي.'); break;
+                            }
+                        }
+                        await rtdb.ref(`${STORES.LOGS}/${logId}`).remove();
+                        showAlert('تم حذف السجل بنجاح.');
+                        renderLogs();
+                    } catch (error) {
+                        console.error("Undo action failed:", error);
+                        showAlert("فشل التراجع عن العملية.", "error");
+                    }
+                };
+
+                document.getElementById('clear-documents-btn').addEventListener('click', async () => { 
+                    if (confirm('تحذير: سيتم مسح جميع المستندات من قاعدة البيانات أونلاين. هل أنت متأكد؟')) { 
+                        showAlert('جاري مسح المستندات...');
+                        await rtdb.ref(STORES.DOCUMENTS).remove();
+                        showAlert('تم مسح بيانات المستندات'); 
+                        logAction('مسح بيانات المستندات', 'تم مسح جميع المستندات من RTDB'); 
+                    } 
+                });
+                
+                document.getElementById('wipe-all-data-btn').addEventListener('click', async () => { 
+                    if (confirm('تحذير خطير جداً: سيتم مسح كافة بيانات النظام بشكل نهائي من قاعدة البيانات. هذا الإجراء لا يمكن التراجع عنه. هل أنت متأكد تماماً؟')) {
+                        showAlert('جاري مسح كافة البيانات...');
+                        try {
+                            await rtdb.ref().remove();
+                            logAction('مسح كافة بيانات النظام', 'تم مسح جميع بيانات RTDB بالكامل');
+                            alert('تم مسح كافة البيانات بنجاح. سيتم إعادة تحميل الصفحة لتهيئة الإعدادات الأساسية.'); 
+                            location.reload(); 
+                        } catch(error) {
+                            console.error("Wipe all data failed:", error);
+                            showAlert("فشل مسح البيانات. تحقق من وحدة التحكم.", "error");
+                        }
+                    } 
+                });
+                
+                document.getElementById('document-register-form').addEventListener('submit', async (e) => { 
+                    e.preventDefault(); 
+                    const serialNumber = await getNextSerialNumber(); 
+                    const newDocId = await rtdbGetNextId(STORES.DOCUMENTS);
+                    const dueDays = parseInt(document.getElementById('doc-due-days').value); 
+                    // START: استخدام التاريخ المحدد
+                    const registrationDate = new Date(document.getElementById('doc-registration-date').value);
+                    const dueDate = new Date(registrationDate);
+                    dueDate.setDate(dueDate.getDate() + dueDays);
+                    // END: استخدام التاريخ المحدد
+                     
+                    const newDoc = { id: newDocId, serialNumber, concernedEntityId: parseInt(document.getElementById('doc-concerned-entity').value), subject: document.getElementById('doc-subject').value, directive: document.getElementById('doc-directive').value, receivingEntityId: parseInt(document.getElementById('doc-receiving-entity').value), dueDays, notes: document.getElementById('doc-notes').value, registrationDate: registrationDate.toISOString(), dueDate: dueDate.toISOString(), status: 'قيد الانتظار', completionDate: null }; 
+                    await rtdb.ref(`${STORES.DOCUMENTS}/${newDocId}`).set(newDoc);
+                    showAlert(`تم تسجيل المستند. الرقم التسلسلي: ${serialNumber}`); 
+                    logAction('تسجيل مستند جديد', `رقم: ${serialNumber}`, { actionType: 'CREATE_DOCUMENT', docId: newDocId }); 
+                    document.getElementById('document-register-form').reset(); 
+                    document.getElementById('doc-due-days').value = 2;
+                    document.getElementById('doc-registration-date').value = getISODateString();
+                    await setupAllCascadingDropdowns();
+                });
+                
+                renderFollowupResults = async (docs) => {
+                    const container = document.getElementById('followup-results-container');
+                    if (docs.length === 0) { container.innerHTML = '<p>لا توجد مستندات مطابقة.</p>'; return; }
+                    const entityMap = new Map((await rtdbGetAll(STORES.ENTITIES)).map(e => [e.id, e.name]));
+                    let html = `<table id="followup-table"><thead><tr><th>ر. تسلسلي</th><th>الموضوع</th><th>التوجيه</th><th>المستلم الحالي</th><th>الإجراء</th></tr></thead><tbody>`;
+                    docs.sort((a,b) => b.id - a.id).forEach(doc => { html += `<tr><td>${doc.serialNumber}</td><td>${doc.subject}</td><td>${doc.directive}</td><td>${entityMap.get(doc.receivingEntityId) || '---'}</td><td><button class="btn btn-primary" onclick="openFollowupModal(${doc.id})">توجيه / رد</button></td></tr>`; });
+                    container.innerHTML = html + `</tbody></table>`;
+                };
+                
+                // START: تعديل دقيق لوظيفة فتح نافذة التوجيه
+                window.openFollowupModal = async (docId) => { 
+                    await setupAllCascadingDropdowns(); 
+                    const snapshot = await rtdb.ref(`${STORES.DOCUMENTS}/${docId}`).get();
+                    if(snapshot.exists()) {
+                        const allEntities = await rtdbGetAll(STORES.ENTITIES);
+                        const docData = snapshot.val();
+                        
+                        document.getElementById('followup-modal-form').reset();
+                        document.getElementById('followup-modal-registration-date').value = getISODateString();
+                        
+                        document.getElementById('followup-modal-original-doc-id').value = docData.id; 
+                        document.getElementById('followup-modal-serial').value = docData.serialNumber; 
+                        document.getElementById('followup-modal-subject').value = docData.subject; 
+                        
+                        const concernedEntity = allEntities.find(e => e.id === docData.concernedEntityId);
+                        if (concernedEntity) {
+                            const categoryDropdown = document.getElementById('followup-modal-concerned-category');
+                            const entityDropdown = document.getElementById('followup-modal-concerned-entity');
+                            
+                            categoryDropdown.value = concernedEntity.category;
+                            categoryDropdown.dispatchEvent(new Event('change'));
+                            
+                            entityDropdown.value = concernedEntity.id;
+                        }
+
+                        document.getElementById('followup-modal-receiving-category').value = "";
+                        document.getElementById('followup-modal-receiving-category').dispatchEvent(new Event('change'));
+                        
+                        document.getElementById('followup-modal').classList.remove('hidden'); 
+                    }
+                };
+                // END: تعديل دقيق لوظيفة فتح نافذة التوجيه
+                
+                document.getElementById('followup-modal-form').addEventListener('submit', async (e) => { 
+                    e.preventDefault(); 
+                    const originalDocId = parseInt(document.getElementById('followup-modal-original-doc-id').value); 
+                    const newFollowupDocId = await rtdbGetNextId(STORES.DOCUMENTS);
+                    const dueDays = parseInt(document.getElementById('followup-modal-due-days').value); 
+                    
+                    const registrationDate = new Date(document.getElementById('followup-modal-registration-date').value);
+                    const dueDate = new Date(registrationDate);
+                    dueDate.setDate(dueDate.getDate() + dueDays); 
+                    
+                    const newFollowupDoc = { id: newFollowupDocId, serialNumber: parseInt(document.getElementById('followup-modal-serial').value), concernedEntityId: parseInt(document.getElementById('followup-modal-concerned-entity').value), subject: document.getElementById('followup-modal-subject').value, directive: document.getElementById('followup-modal-directive').value, receivingEntityId: parseInt(document.getElementById('followup-modal-receiving-entity').value), dueDays, notes: document.getElementById('followup-modal-notes').value, registrationDate: registrationDate.toISOString(), dueDate: dueDate.toISOString(), status: 'قيد الانتظار', completionDate: null }; 
+                    
+                    const updates = {};
+                    updates[`${STORES.DOCUMENTS}/${newFollowupDocId}`] = newFollowupDoc;
+                    updates[`${STORES.DOCUMENTS}/${originalDocId}/status`] = 'تم';
+                    updates[`${STORES.DOCUMENTS}/${originalDocId}/completionDate`] = new Date().toISOString();
+                    
+                    await rtdb.ref().update(updates);
+
+                    showAlert('تم تسجيل التوجيه'); 
+                    logAction('إضافة توجيه/رد', `للمستند رقم ${newFollowupDoc.serialNumber}`, { actionType: 'ADD_FOLLOWUP', newDocId: newFollowupDocId, originalDocId: originalDocId }); 
+                    document.getElementById('followup-modal').classList.add('hidden'); 
+                    followupSearchForm.dispatchEvent(new Event('submit', { bubbles: true })); 
+                });
+                
+                renderSearchResults = async (docs) => { 
+                    const container = document.getElementById('search-results-container'); 
+                    if (docs.length === 0) { container.innerHTML = '<p>لا توجد نتائج.</p>'; return; } 
+                    const entityMap = new Map((await rtdbGetAll(STORES.ENTITIES)).map(e => [e.id, e.name])); 
+                    const today = new Date(); today.setHours(0, 0, 0, 0); 
+                    let html = `<table><thead><tr><th>ر. تسلسلي</th><th>الجهة المعنية</th><th>الموضوع</th><th>التوجيه</th><th>الجهة المستلمة</th><th>تاريخ التوجيه</th><th>إنجاز حتى</th><th>الحالة</th></tr></thead><tbody>`; 
+                    docs.forEach(doc => { 
+                        let statusClass = 'status-completed'; 
+                        let statusText = doc.status; 
+                        if (doc.status === 'قيد الانتظار') { 
+                            const dueDate = new Date(doc.dueDate); 
+                            if (dueDate < today) { statusClass = 'status-overdue'; statusText = 'متأخر'; } 
+                            else { statusClass = 'status-pending'; statusText = 'قيد الإنجاز'; } 
+                        } 
+                        html += `<tr><td>${doc.serialNumber}</td><td>${entityMap.get(doc.concernedEntityId) || '---'}</td><td>${doc.subject}</td><td>${doc.directive || '---'}</td><td>${entityMap.get(doc.receivingEntityId) || '---'}</td><td>${formatDate(doc.registrationDate)}</td><td>${formatDate(doc.dueDate)}</td><td><span class="status-badge ${statusClass}">${statusText}</span></td></tr>`; 
+                    }); 
+                    container.innerHTML = html + `</tbody></table>`; 
+                };
+
+                checkSession();
+            } catch (error) {
+                console.error('Failed to initialize the application:', error);
+                document.body.innerHTML = '<h1>حدث خطأ فادح أثناء تهيئة التطبيق. يرجى التحقق من اتصال الإنترنت وإعدادات Firebase.</h1>';
+            }
+        }
+
+        main();
+
+    });
+    </script>
+</body>
+</html>
